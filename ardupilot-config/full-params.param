@@ -1,0 +1,80 @@
+# Iraq Spray Drone #01 — ArduPilot Copter 4.5 Full Parameter Set
+# Frame: Octocopter X8 (1800mm carbon fiber)
+# Load via Mission Planner: Config > Full Parameter List > Load from File
+
+# ─── Frame ───────────────────────────────────────────────────────────────────
+FRAME_CLASS,3          # 3 = Octocopter
+FRAME_TYPE,1           # 1 = X layout
+
+# ─── Serial / MAVLink ────────────────────────────────────────────────────────
+SERIAL2_PROTOCOL,2     # MAVLink2 on TELEM2
+SERIAL2_BAUD,921       # 921600 baud (code uses "921" = 921600 in ArduPilot)
+
+# ─── Stream rates to companion (SR2 = TELEM2 stream) ─────────────────────────
+SR2_EXTRA1,10          # 10 Hz: ATTITUDE, VFR_HUD
+SR2_EXTRA2,10          # 10 Hz: VFR_HUD
+SR2_EXTRA3,5           # 5 Hz: SYS_STATUS, BATTERY_STATUS
+SR2_POSITION,10        # 10 Hz: GLOBAL_POSITION_INT, LOCAL_POSITION_NED
+SR2_RAW_SENS,5         # 5 Hz: GPS_RAW_INT
+SR2_RC_CHAN,2          # 2 Hz: RC_CHANNELS_RAW
+
+# ─── GPS / RTK ──────────────────────────────────────────────────────────────
+GPS_TYPE,17            # u-blox RTK rover (ZED-F9P)
+GPS_INJECT_TO,127      # Inject RTCM corrections to all GPS ports
+GPS_AUTO_SWITCH,2      # Use best GPS quality
+
+# ─── Geofence ───────────────────────────────────────────────────────────────
+FENCE_ENABLE,1         # Geofence ON — MANDATORY
+FENCE_TYPE,7           # 7 = Polygon + Altitude + Circle
+FENCE_ACTION,1         # 1 = RTL when breached
+FENCE_ALT_MAX,120      # Max 120 m AGL (Iraq civilian ceiling)
+FENCE_RADIUS,500       # 500 m max radius from home
+
+# ─── Battery Failsafe ────────────────────────────────────────────────────────
+BATT_FS_LOW_ACT,2      # 2 = RTL at low battery
+BATT_FS_CRT_ACT,1      # 1 = Land at critical battery
+BATT_LOW_VOLT,42.0     # 12S → 3.5 V/cell × 12 = 42.0 V
+BATT_CRT_VOLT,40.8     # 3.4 V/cell → land
+BATT_LOW_MAH,3000      # 3000 mAh remaining → warn
+BATT_CRT_MAH,1500      # 1500 mAh remaining → land
+
+# ─── Pre-arm Checks ──────────────────────────────────────────────────────────
+ARMING_CHECK,1         # All checks enabled — NEVER set to 0
+
+# ─── Spray System ────────────────────────────────────────────────────────────
+SERVO7_FUNCTION,73     # 73 = Sprayer pump 1 (AUX OUT 7)
+SERVO8_FUNCTION,74     # 74 = Sprayer pump 2 (AUX OUT 8)
+SPRAY_ENABLE,1
+SPRAY_PUMP_RATE,80     # Default 80% pump rate
+SPRAY_SPINNER_RPM,6000
+
+# ─── Navigation / Mission ─────────────────────────────────────────────────────
+WPNAV_SPEED,500        # 5 m/s mission cruise (cm/s)
+WPNAV_SPEED_UP,250     # 2.5 m/s climb
+WPNAV_SPEED_DN,150     # 1.5 m/s descent
+WPNAV_RADIUS,200       # 2 m waypoint acceptance radius (cm)
+
+# ─── Altitude controller ─────────────────────────────────────────────────────
+PILOT_SPEED_UP,250     # 2.5 m/s manual climb
+PILOT_SPEED_DN,150     # 1.5 m/s manual descent
+RNGFND1_TYPE,20        # TFmini Plus LiDAR
+RNGFND1_MIN_CM,10
+RNGFND1_MAX_CM,1200
+RNGFND1_GNDCLEAR,20    # 20 cm — frame height
+TERRAIN_FOLLOW,1       # Enable terrain following
+
+# ─── ESC / Motor ────────────────────────────────────────────────────────────
+MOT_THST_HOVER,0.28    # Hover throttle (tune after ESC calibration)
+MOT_SPIN_ARM,0.10      # Spin at arm (prevents stall)
+MOT_SPIN_MIN,0.15
+
+# ─── Logging ─────────────────────────────────────────────────────────────────
+LOG_BITMASK,176126     # Comprehensive logging: attitude, position, motors, IMU
+LOG_DISARMED,0         # Don't log when disarmed (saves SD space)
+
+# ─── RC Failsafe ─────────────────────────────────────────────────────────────
+FS_THR_ENABLE,1        # RC failsafe enabled
+FS_THR_VALUE,975       # PWM below this = failsafe
+FS_THR_ACTION,1        # RTL on RC loss
+FS_GCS_ENABLE,1        # GCS heartbeat failsafe
+FS_GCS_TIMEOUT,5       # 5 seconds without GCS → failsafe

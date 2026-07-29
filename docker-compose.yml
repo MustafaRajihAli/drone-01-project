@@ -1,0 +1,89 @@
+# Iraq Spray Drone — Development Stack
+# Brings up Redis (state cache) + PostgreSQL+PostGIS (mission logs) + MQTT broker
+
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: drone-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    command: redis-server --appendonly yes --maxmemory 512mb --maxmemory-policy allkeys-lru
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    restart: unless-stopped
+
+  postgres:
+    image: postgis/postgis:16-3.4-alpine
+    container_name: drone-postgres
+    environment:
+      POSTGRES_DB: drone_missions
+      POSTGRES_USER: drone
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_in_production}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./scripts/init-db.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U drone"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    restart: unless-stopped
+
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: drone-mqtt
+    ports:
+      - "1883:1883"     # MQTT
+      - "9001:9001"     # MQTT over WebSocket
+    volumes:
+      - ./config/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - mosquitto-data:/mosquitto/data
+      - mosquitto-logs:/mosquitto/log
+    restart: unless-stopped
+
+  companion:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: drone-companion
+    depends_on:
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      mosquitto:
+        condition: service_started
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      DATABASE_URL: postgresql+asyncpg://drone:${POSTGRES_PASSWORD:-change_me_in_production}@postgres:5432/drone_missions
+      MQTT_BROKER: mosquitto:1883
+      MAVLINK_DEVICE: ${MAVLINK_DEVICE:-udp:0.0.0.0:14550}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    ports:
+      - "8000:8000"     # FastAPI
+      - "8765:8765"     # WebSocket
+    volumes:
+      - ./companion-computer/src:/app/src:ro
+      - ./companion-computer/config:/app/config:ro
+      - ./companion-computer/models:/app/models:ro
+      - drone-logs:/app/logs
+    restart: unless-stopped
+    # Uncomment for Jetson GPU access:
+    # runtime: nvidia
+    # environment:
+    #   NVIDIA_VISIBLE_DEVICES: all
+    #   NVIDIA_DRIVER_CAPABILITIES: all
+
+volumes:
+  redis-data:
+  postgres-data:
+  mosquitto-data:
+  mosquitto-logs:
+  drone-logs:

@@ -1,0 +1,20 @@
+# Iraq Spray Drone #01 — Production Overrides
+# Values here override default.yaml on the Jetson in the field.
+
+mavlink:
+  device: "/dev/ttyTHS1"
+
+vision:
+  use_tensorrt: true
+  device: "cuda"
+
+ota:
+  update_url: "https://updates.example.com/drone-01/manifest.json"
+
+mqtt:
+  broker_host: "mqtt.example.com"
+  broker_port: 8883
+
+api:
+  host: "0.0.0.0"
+  port: 8000

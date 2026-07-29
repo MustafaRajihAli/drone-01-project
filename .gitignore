@@ -1,0 +1,106 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+dist/
+*.egg-info/
+*.egg
+.installed.cfg
+develop-eggs/
+downloads/
+eggs/
+.eggs/
+parts/
+sdist/
+var/
+wheels/
+share/python-wheels/
+MANIFEST
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+.python-version
+
+# Testing & coverage
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.nox/
+coverage.xml
+*.cover
+*.py,cover
+.hypothesis/
+
+# Type checking
+.mypy_cache/
+.dmypy.json
+dmypy.json
+.pyre/
+.pytype/
+
+# Linting
+.ruff_cache/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Logs
+logs/
+*.log
+*.tlog
+*.bin     # ArduPilot dataflash logs
+
+# Models (large binaries)
+*.pt
+*.pth
+*.onnx
+*.engine
+*.trt
+!**/README.md
+
+# Geospatial data
+*.tif
+*.tiff
+*.geojson
+!config/iraq_nofly_zones.geojson
+
+# Docker
+.dockerignore
+
+# Secrets
+.env
+.env.local
+.env.*.local
+secrets/
+*.pem
+*.key
+
+# OS
+Thumbs.db
+desktop.ini
+
+# Documentation builds
+site/
+docs/_build/
+
+# Node
+node_modules/
+dist/
+.env.run
+
