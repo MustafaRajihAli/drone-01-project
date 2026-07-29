@@ -142,8 +142,3 @@ class FlowMonitor:
                 f"Pump commanded ON for {elapsed:.1f}s but flow is {lpm:.2f} L/min "
                 f"(threshold {self._cfg.min_flow_lpm} L/min)"
             )
-emergency_stop()
-            raise PumpBlocked(
-                f"Pump commanded ON for {elapsed:.1f}s but flow is {lpm:.2f} L/min "
-                f"(threshold {self._cfg.min_flow_lpm} L/min)"
-            )

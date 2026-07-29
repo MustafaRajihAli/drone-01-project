@@ -357,4 +357,101 @@ class TestBatteryMonitorEvaluate:
         await monitor.start()
         await asyncio.sleep(0.1)
         await monitor.stop()
-monitor.stop()
+
+
+class TestGeofenceFileLoading:
+    """The production path: no-fly zones come from a GeoJSON file on disk.
+
+    A geofence that silently loads zero zones is worse than one that fails to
+    load, because every waypoint then passes the check.
+    """
+
+    @staticmethod
+    def _zone_file(tmp_path, features: list[dict]):
+        import json
+
+        path = tmp_path / "iraq_nofly_zones.geojson"
+        path.write_text(
+            json.dumps({"type": "FeatureCollection", "features": features}), encoding="utf-8"
+        )
+        return path
+
+    @staticmethod
+    def _airport_feature(name: str = "Baghdad International Airport") -> dict:
+        return {
+            "type": "Feature",
+            "properties": {"name": name, "type": "airport"},
+            "geometry": {
+                "type": "Polygon",
+                "coordinates": [[
+                    [44.19, 33.22], [44.28, 33.22], [44.28, 33.31], [44.19, 33.31],
+                    [44.19, 33.22],
+                ]],
+            },
+        }
+
+    def test_zones_are_loaded_from_a_file(self, tmp_path) -> None:
+        from drone.safety.geofence_checker import GeofenceChecker, GeofenceConfig
+
+        checker = GeofenceChecker(GeofenceConfig())
+        checker.load(self._zone_file(tmp_path, [self._airport_feature()]))
+
+        assert checker.is_loaded
+        assert checker.zone_count == 1
+        assert checker.check_position(33.2625, 44.2346) != []
+
+    def test_a_missing_geofence_file_is_fatal(self, tmp_path) -> None:
+        """Flying without the no-fly database loaded must not be possible by
+        accident."""
+        from drone.safety.geofence_checker import GeofenceChecker, GeofenceConfig
+
+        checker = GeofenceChecker(GeofenceConfig())
+
+        with pytest.raises(FileNotFoundError, match="before any flight"):
+            checker.load(tmp_path / "absent.geojson")
+
+        assert not checker.is_loaded
+
+    def test_a_non_feature_collection_is_rejected(self, tmp_path) -> None:
+        import json
+
+        from drone.safety.geofence_checker import GeofenceChecker, GeofenceConfig
+
+        path = tmp_path / "bad.geojson"
+        path.write_text(json.dumps({"type": "Feature"}), encoding="utf-8")
+
+        with pytest.raises(ValueError, match="FeatureCollection"):
+            GeofenceChecker(GeofenceConfig()).load(path)
+
+    def test_a_self_intersecting_polygon_is_repaired_rather_than_dropped(self, tmp_path) -> None:
+        """A bow-tie polygon is invalid but still describes restricted ground;
+        buffer(0) repairs it so the zone is still enforced."""
+        from drone.safety.geofence_checker import GeofenceChecker, GeofenceConfig
+
+        bowtie = {
+            "type": "Feature",
+            "properties": {"name": "Refinery", "type": "oil_facility"},
+            "geometry": {
+                "type": "Polygon",
+                "coordinates": [[
+                    [44.40, 33.30], [44.42, 33.32], [44.40, 33.32], [44.42, 33.30],
+                    [44.40, 33.30],
+                ]],
+            },
+        }
+        checker = GeofenceChecker(GeofenceConfig())
+
+        checker.load(self._zone_file(tmp_path, [bowtie]))
+
+        assert checker.zone_count == 1
+
+    def test_an_unparseable_feature_is_skipped_and_the_rest_load(self, tmp_path) -> None:
+        from drone.safety.geofence_checker import GeofenceChecker, GeofenceConfig
+
+        broken = {"type": "Feature", "properties": {"name": "Broken"}, "geometry": None}
+        checker = GeofenceChecker(GeofenceConfig())
+
+        checker.load(self._zone_file(tmp_path, [broken, self._airport_feature()]))
+
+        assert checker.zone_count == 1
+        assert checker.check_position(33.2625, 44.2346) != []

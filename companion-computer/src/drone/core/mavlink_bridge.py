@@ -391,6 +391,25 @@ class MavlinkBridge:
             )
             log.debug("mission_item_int_sent", seq=seq, command=command)
 
+    async def send_mission_clear_all(self) -> None:
+        """Clear the mission stored on the flight controller.
+
+        Clearing is a MISSION_CLEAR_ALL *message*, not a COMMAND_LONG: there is
+        no MAV_CMD_MISSION_CLEAR_ALL in the MAVLink command enum, so attempting
+        it through send_command_long() raises AttributeError at runtime.
+
+        Raises:
+            FCConnectionLost: if not connected.
+        """
+        if self._connection is None or not self._connected.is_set():
+            raise FCConnectionLost("Cannot clear mission: not connected to FC")
+        async with self._command_lock:
+            self._connection.mav.mission_clear_all_send(
+                self._connection.target_system,
+                self._connection.target_component,
+            )
+            log.info("mission_cleared")
+
 
 def main() -> None:
     """Entry point for `drone-bridge` CLI."""
@@ -410,19 +429,6 @@ def main() -> None:
         await bridge.start()
         try:
             async for state in bridge.stream_state(hz=2.0):
-                log.info("state", **state.summary())
-        except KeyboardInterrupt:
-            pass
-        finally:
-            await bridge.stop()
-
-    asyncio.run(_run())
-
-
-if __name__ == "__main__":
-    main()
-
-_state(hz=2.0):
                 log.info("state", **state.summary())
         except KeyboardInterrupt:
             pass
