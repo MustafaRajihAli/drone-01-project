@@ -28,6 +28,10 @@ dependencies = [
     "uvicorn[standard]>=0.27.0",
     "pydantic>=2.6.0",
     "pydantic-settings>=2.2.0",
+    # OTA bundle signature verification. Not optional: without it
+    # SignatureVerifier cannot check a signature, and an updater that cannot
+    # verify must refuse to update (see ota_updater/signature_verify.py).
+    "cryptography>=42.0.0",
     # Logging
     "structlog>=24.1.0",
     "rich>=13.7.0",
@@ -116,7 +120,16 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101", "ARG"]
+# Patterns are relative to this file, and the tests live under
+# companion-computer/ — the old "tests/**" matched nothing, so test files were
+# being held to the production rule set.
+"companion-computer/tests/**" = [
+    "S101",      # assert is the point of a test
+    "ARG",       # unused fixture/mock arguments are normal
+    "ASYNC240",  # test bodies do synchronous file I/O deliberately
+    "TC003",     # Path is imported for annotations only; a TYPE_CHECKING block
+                 # would add noise to every test module
+]
 "scripts/**" = ["S603", "S607"]
 
 # ============ MyPy Configuration ============

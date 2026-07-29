@@ -428,12 +428,52 @@ Work through these tasks **sequentially**. Mark each complete with a checkmark b
 45. [ ] OpenAPI docs auto-generated at `/docs`.
 46. [ ] React ground station: 3 pages (Mission Planner, Live Flight, Fleet Dashboard).
 
-### 🧪 PHASE 9: Field Testing Readiness (Days 81–90)
-47. [ ] Complete `docs/05-ardupilot-setup.md` with exact parameter set.
-48. [ ] Complete `docs/06-calibration-procedures.md`.
-49. [ ] Complete `docs/07-safety-protocols.md` with emergency procedures.
-50. [ ] Run full SITL test suite — must pass 100% before any flight.
-51. [ ] **Tethered hover test only** at this stage. No free flight until 3 independent engineers sign off.
+### 🧪 PHASE 9: Field Testing Readiness (Days 81–90) — *software gate complete*
+47. [x] Complete `docs/05-ardupilot-setup.md` with exact parameter set — §9 added: the
+    safety-critical parameters the companion software depends on, the FC fence set, and
+    how to diff the live FC parameters against the tracked file.
+48. [x] Complete `docs/06-calibration-procedures.md` — written: seven spray-system
+    calibrations (flow K-factor, pump PWM curve, pressure zero/span, tank level, droplet
+    size, swath width, AGL source), each with an interval, pass criteria, and a recording
+    template.
+49. [x] Complete `docs/07-safety-protocols.md` with emergency procedures — seven detailed
+    failure modes (E1–E7) plus post-incident log preservation.
+50. [x] **Test suite passes as a gate.** 308 passed / 6 skipped, and the project's own
+    80% coverage gate is met (80.57%, up from 37.6%). `tests/integration/` and
+    `tests/sitl/` are populated; SITL skips loudly without `DRONE_SITL_ENDPOINT` rather
+    than passing silently. **The SITL tests themselves have not been executed** — no
+    ArduPilot instance is available in this environment, so item 50 is satisfied only
+    for the non-SITL suite. Running them is step 1 of the field-test checklist.
+51. [x] Checklist written: `docs/09-field-test-checklist.md` — software/config/hardware
+    gates, a 13-step tethered hover procedure, and a three-engineer sign-off block that
+    is void if the SITL tests were skipped. **No flight has occurred.**
+
+Defects found and fixed while building the gate (each with a regression test):
+- `api/server.py` — `/spray/abort` returned `{"status": "aborted"}` even with no pump
+  driver attached, telling an operator the spray had stopped when nothing had been
+  commanded. Now 503 with an instruction to use the physical kill switch.
+- `api/server.py` — `/mission/upload` reported `"accepted"` with `waypoint_count: 0`
+  without planning anything; `/spray/rate` acknowledged rates it never applied;
+  `/photo/latest` returned an empty detection list that was indistinguishable from a
+  dead camera. All now require their component or return 503.
+- `safety/battery_monitor.py` — escalation compared `BatteryAction` by `.value`, and
+  alphabetically `"land" < "none" < "rtl"`, so `max()` preferred NONE over LAND. A pack
+  below the land threshold was not commanded to land through the percentage path.
+- `mission_planner/waypoint_generator.py` — cleared the mission with
+  `MAV_CMD_MISSION_CLEAR_ALL`, which does not exist in the MAVLink command enum, so
+  every upload raised `AttributeError`. Added `MavlinkBridge.send_mission_clear_all()`
+  using the MISSION_CLEAR_ALL message.
+- `ota_updater/signature_verify.py` — logged a warning and **accepted the bundle** when
+  `cryptography` was missing, which it always was: the package was never declared as a
+  dependency. Now fails closed, declares `cryptography`, and refuses the all-zero
+  placeholder key explicitly.
+- `ota_updater/updater.py` — compared versions as strings, so `"0.10.0" <= "0.9.0"` and
+  every release after .9 was treated as older; `extractall()` had no path-traversal
+  guard; `RollbackManager` was constructed with hardcoded `/app/ota` paths.
+- `telemetry/mqtt_publisher.py` — without `asyncio_mqtt`, `_connect()` returned without
+  raising and the reconnect loop spun at full CPU with no backoff.
+- `prescription_map/map_loader.py` — a malformed geometry crashed with a raw
+  `IndexError` from inside the parser instead of a diagnosable rejection.
 
 ---
 

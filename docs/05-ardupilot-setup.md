@@ -125,3 +125,68 @@ make test-sitl
 ```
 
 All SITL tests must pass before proceeding to real hardware.
+
+Update the SITL invocation to point the test suite at the running simulator —
+without `DRONE_SITL_ENDPOINT` the SITL tests **skip**, and a green run full of
+skips is not SITL validation:
+
+```bash
+sim_vehicle.py -v ArduCopter --console \
+    --custom-location=33.3175,44.3750,34,0 --out=udp:127.0.0.1:14550
+
+cd companion-computer
+DRONE_SITL_ENDPOINT=udp:127.0.0.1:14550 PYTHONPATH=src pytest tests/sitl -v
+```
+
+## 9. Full Parameter Set
+
+The authoritative list lives in `ardupilot-config/full-params.param`. The
+parameters below are the ones the companion software depends on: changing any of
+them without changing the corresponding code changes flight behaviour in ways
+the test suite cannot catch.
+
+### Safety-critical — companion software assumes these values
+
+| Parameter | Value | Why the software depends on it |
+|-----------|-------|-------------------------------|
+| `FS_THR_ENABLE` | 1 | RTL on RC loss. `safety/watchdog.py` assumes the FC has its own failsafe; the companion watchdog is a second layer, not the only one |
+| `FS_OPTIONS` | 0 | Continue-in-auto disabled — the companion must be able to halt a mission |
+| `BATT_LOW_VOLT` | 43.2 | 3.6 V/cell on 12S. `safety/battery_monitor.py` RTL threshold must be *above* this so the companion acts first |
+| `BATT_CRT_VOLT` | 40.8 | 3.4 V/cell — matches `BatteryConfig.land_cell_v` |
+| `BATT_FS_LOW_ACT` | 2 | RTL |
+| `BATT_FS_CRT_ACT` | 1 | Land |
+| `RTL_ALT` | 2000 | 20 m, matching `RefillConfig` RTB altitude |
+| `WPNAV_SPEED` | 500 | 5 m/s, matching `CoverageConfig.speed_mps` |
+| `WPNAV_RADIUS` | 200 | 2 m, matching `WaypointConfig.acceptance_radius_m` |
+| `TERRAIN_FOLLOW` | 1 | The 5 m AGL spray interlock is meaningless without terrain-relative altitude |
+| `RNGFND1_TYPE` | 20 | TFmini Plus — the AGL source calibrated in `06-calibration-procedures.md` §7 |
+| `SERVO9_FUNCTION` | 1 | RCPassThru for the spray pump. `pump_driver.py` drives this channel |
+| `SERVO9_MIN` / `SERVO9_MAX` | 1000 / 2000 | Pump PWM range; must match the deadband/saturation measured in `06-` §2 |
+| `SYSID_MYGCS` | 255 | The companion computer's system ID — commands from any other ID are ignored |
+
+### Fence
+
+| Parameter | Value | Purpose |
+|-----------|-------|---------|
+| `FENCE_ENABLE` | 1 | FC-side geofence, independent of the companion's `GeofenceChecker` |
+| `FENCE_TYPE` | 7 | Altitude + circle + polygon |
+| `FENCE_ACTION` | 1 | RTL on breach |
+| `FENCE_ALT_MAX` | 12000 | 120 m — Iraqi CAA VLOS ceiling |
+| `FENCE_RADIUS` | 1000 | 1 km from home |
+
+> [!IMPORTANT]
+> The FC fence and the companion geofence are **both** required. The FC fence
+> stops the aircraft if the companion dies; the companion fence stops a mission
+> from being uploaded in the first place. Neither replaces the other.
+
+### Verifying the loaded set
+
+```bash
+# Dump the FC's live parameters and diff against the tracked file
+mavparm --mav10 save live-params.param
+diff <(sort live-params.param) <(sort ardupilot-config/full-params.param)
+```
+
+Any diff must be explained in the flight log before the aircraft leaves the
+ground. Record the firmware version and the parameter file's git SHA in
+[`09-field-test-checklist.md`](./09-field-test-checklist.md) §5.

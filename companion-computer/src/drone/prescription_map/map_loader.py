@@ -207,20 +207,32 @@ class MapLoader:
         )
 
     def _extract_coords(self, geometry: dict[str, Any]) -> list[tuple[float, float]]:
-        """Extract all (lon, lat) coordinate pairs from a GeoJSON geometry."""
+        """Extract all (lon, lat) coordinate pairs from a GeoJSON geometry.
+
+        Raises:
+            InvalidPrescriptionMap: if the geometry is structurally malformed.
+                A hand-edited or truncated map must be refused with an
+                explanation, not crash with an IndexError from deep inside the
+                parser — this file decides chemical dosing.
+        """
         gtype = geometry.get("type", "")
         coords = geometry.get("coordinates", [])
         result: list[tuple[float, float]] = []
 
-        if gtype == "Point":
-            result.append((coords[0], coords[1]))
-        elif gtype == "Polygon":
-            for ring in coords:
-                result.extend((c[0], c[1]) for c in ring)
-        elif gtype == "MultiPolygon":
-            for poly in coords:
-                for ring in poly:
-                    result.extend((c[0], c[1]) for c in ring)
+        try:
+            if gtype == "Point":
+                result.append((float(coords[0]), float(coords[1])))
+            elif gtype == "Polygon":
+                for ring in coords:
+                    result.extend((float(c[0]), float(c[1])) for c in ring)
+            elif gtype == "MultiPolygon":
+                for poly in coords:
+                    for ring in poly:
+                        result.extend((float(c[0]), float(c[1])) for c in ring)
+        except (TypeError, ValueError, IndexError, KeyError) as exc:
+            raise InvalidPrescriptionMap(
+                f"Malformed {gtype or 'unknown'} geometry in prescription map: {exc}"
+            ) from exc
 
         return result
 

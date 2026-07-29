@@ -29,6 +29,58 @@ from drone.ota_updater.signature_verify import SignatureVerifier
 log = structlog.get_logger(__name__)
 
 
+def _version_tuple(version: str) -> tuple[int, ...]:
+    """Parse a dotted version into comparable integers, ignoring any suffix."""
+    parts: list[int] = []
+    for chunk in version.strip().split("."):
+        digits = ""
+        for character in chunk:
+            if not character.isdigit():
+                break
+            digits += character
+        parts.append(int(digits) if digits else 0)
+    return tuple(parts)
+
+
+def _assert_safe_members(tar: tarfile.TarFile, destination: Path) -> None:
+    """Reject any archive member that would land outside `destination`.
+
+    Raises:
+        ValueError: on absolute paths, parent-directory escapes, or links
+            pointing outside the extraction root.
+    """
+    root = destination.resolve()
+    for member in tar.getmembers():
+        target = (root / member.name).resolve()
+        if not _is_within(target, root):
+            raise ValueError(
+                f"Refusing bundle: member '{member.name}' escapes the extraction directory"
+            )
+        if member.issym() or member.islnk():
+            link_target = (target.parent / member.linkname).resolve()
+            if not _is_within(link_target, root):
+                raise ValueError(
+                    f"Refusing bundle: link '{member.name}' points outside "
+                    f"the extraction directory"
+                )
+
+
+def _is_within(path: Path, root: Path) -> bool:
+    return path == root or root in path.parents
+
+
+def _is_newer(remote: str, current: str) -> bool:
+    """True if `remote` is a strictly newer version than `current`.
+
+    String comparison is wrong here: "0.10.0" <= "0.9.0" lexicographically, so a
+    plain `<=` check silently refuses every release after .9 — the update the
+    fleet most needs is the one it would never install.
+    """
+    if not remote:
+        return False
+    return _version_tuple(remote) > _version_tuple(current)
+
+
 @dataclass
 class OTAConfig:
     update_url: str = ""           # HTTPS URL for update manifest
@@ -47,10 +99,17 @@ class OTAUpdater:
         ```
     """
 
-    def __init__(self, config: OTAConfig) -> None:
+    def __init__(
+        self,
+        config: OTAConfig,
+        verifier: SignatureVerifier | None = None,
+        rollback: RollbackManager | None = None,
+    ) -> None:
         self._cfg = config
-        self._verifier = SignatureVerifier()
-        self._rollback = RollbackManager()
+        self._verifier = verifier or SignatureVerifier()
+        # Injectable so a test (or a dev box) is not forced to create
+        # /app/ota on import; RollbackManager mkdir's its counter directory.
+        self._rollback = rollback or RollbackManager()
         self._stop = asyncio.Event()
         self._task: asyncio.Task[None] | None = None
 
@@ -91,7 +150,7 @@ class OTAUpdater:
                 return False
 
             remote_version = manifest.get("version", "")
-            if remote_version <= self._cfg.current_version:
+            if not _is_newer(remote_version, self._cfg.current_version):
                 log.info("ota_up_to_date", current=self._cfg.current_version)
                 return False
 
@@ -153,10 +212,17 @@ class OTAUpdater:
         staging_dir = versions_dir / f"{version}_staging"
         final_dir = versions_dir / version
 
-        # Extract to staging
+        # Extract to staging. A plain extractall() lets a bundle containing
+        # "../../etc/..." or an absolute path write anywhere the process can
+        # reach ("tar slip"); the signature check is the first line of defence,
+        # but extraction must not be exploitable on its own.
         staging_dir.mkdir(parents=True, exist_ok=True)
         with tarfile.open(bundle_path, "r:gz") as tar:
-            tar.extractall(str(staging_dir))
+            _assert_safe_members(tar, staging_dir)
+            try:
+                tar.extractall(str(staging_dir), filter="data")  # Python >= 3.12
+            except TypeError:
+                tar.extractall(str(staging_dir))  # noqa: S202 — members validated above
 
         # Atomic rename
         staging_dir.rename(final_dir)

@@ -87,11 +87,11 @@ class WaypointGenerator:
 
         log.info("uploading_mission", count=len(waypoints))
 
-        # Clear existing mission
-        await self._bridge.send_command_long(
-            command=mavutil.mavlink.MAV_CMD_MISSION_CLEAR_ALL,
-            params=(0, 0, 0, 0, 0, 0, 0),
-        )
+        # Clear the existing mission. This is a MISSION_CLEAR_ALL message, not a
+        # COMMAND_LONG — MAV_CMD_MISSION_CLEAR_ALL does not exist in the MAVLink
+        # command enum, and routing it through send_command_long() made every
+        # upload fail with AttributeError.
+        await self._bridge.send_mission_clear_all()
         await asyncio.sleep(0.5)
 
         # Build mission item list (add home + takeoff before the coverage path)

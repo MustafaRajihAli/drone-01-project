@@ -38,6 +38,17 @@ class BatteryAction(Enum):
     RTL = "rtl"          # Return to launch (25% by default)
     LAND = "land"        # Land immediately (15% by default)
 
+    @property
+    def severity(self) -> int:
+        """Escalation rank. Never compare these actions by `.value`: the values
+        are strings, and alphabetically "land" < "none" < "rtl", so a max() over
+        them silently prefers NONE to LAND — the drone would not be told to land."""
+        return {BatteryAction.NONE: 0, BatteryAction.RTL: 1, BatteryAction.LAND: 2}[self]
+
+    def escalate(self, other: BatteryAction) -> BatteryAction:
+        """Return whichever action is more severe."""
+        return self if self.severity >= other.severity else other
+
 
 @dataclass
 class BatteryConfig:
@@ -120,13 +131,13 @@ class BatteryMonitor:
             elif min_cell <= self._cfg.rtl_cell_v:
                 action = BatteryAction.RTL
 
-        # Also check percentage (belt-and-suspenders)
+        # Also check percentage (belt-and-suspenders). Escalation is by
+        # severity, so whichever indicator is worse wins.
         if batt.percentage is not None:
             if batt.percentage <= self._cfg.land_pct:
-                action = max(action, BatteryAction.LAND, key=lambda a: a.value)
+                action = action.escalate(BatteryAction.LAND)
             elif batt.percentage <= self._cfg.rtl_pct:
-                if action == BatteryAction.NONE:
-                    action = BatteryAction.RTL
+                action = action.escalate(BatteryAction.RTL)
 
         return action
 

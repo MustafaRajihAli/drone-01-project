@@ -99,6 +99,13 @@ class MQTTPublisher:
         while not self._stop.is_set():
             try:
                 await self._connect()
+                if not self._connected:
+                    # _connect() reports stub mode (no asyncio_mqtt) without
+                    # raising. Without this wait the loop would spin at full CPU
+                    # re-attempting the import forever — on a battery-powered
+                    # companion computer that is a flight-duration problem.
+                    await asyncio.sleep(self._cfg.reconnect_delay_s)
+                    continue
                 await self._drain_offline_queue()
                 # Stay connected until stop
                 while not self._stop.is_set() and self._connected:

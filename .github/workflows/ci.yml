@@ -26,6 +26,13 @@ jobs:
       - name: Install dev dependencies
         run: pip install -e ".[dev]"
 
+      # Two files reached main with duplicated tail fragments appended past their
+      # real endings, so the package did not import and no test could run.
+      # compileall is the cheapest guard against that recurring, and it runs
+      # before anything slower.
+      - name: Byte-compile every module
+        run: python -m compileall -q companion-computer/src companion-computer/tests
+
       - name: Ruff lint
         run: ruff check companion-computer/src companion-computer/tests
 
@@ -51,8 +58,13 @@ jobs:
       - name: Install dev dependencies
         run: pip install -e ".[dev]"
 
-      - name: Run unit tests
-        run: pytest -m unit --cov=drone --cov-report=xml --cov-report=term-missing
+      # "not sitl" rather than "unit": the integration tests run against a fake
+      # MAVLink bridge and need no hardware, and excluding them would leave the
+      # 80% coverage gate in pyproject.toml unreachable. Only tests/sitl needs a
+      # live ArduPilot instance, and it skips itself when DRONE_SITL_ENDPOINT is
+      # unset — see docs/09-field-test-checklist.md §1.
+      - name: Run unit + integration tests
+        run: pytest -m "not sitl" --cov=drone --cov-report=xml --cov-report=term-missing
 
       - name: Upload coverage report
         uses: codecov/codecov-action@v4

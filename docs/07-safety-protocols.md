@@ -118,3 +118,94 @@ Any crash, near-miss, or safety system activation MUST be reported to:
 3. Log the incident in the PostgreSQL `safety_events` table
 
 **Contact: Iraq Civil Aviation Authority (ICAA) — Baghdad**
+
+---
+
+## Emergency Procedures — Detailed
+
+The memorised actions at the top of this document are the first five seconds.
+These are what follows, per failure mode. Print this section and keep it at the
+ground station.
+
+### E1. Spray will not stop
+
+The pump is a chemical hazard on the ground and a weight-shift hazard in the air.
+
+1. Press the **physical kill switch** — it cuts pump power independently of the
+   companion computer and the flight controller.
+2. If the pump still runs: **RTL** and land. A running pump empties in minutes;
+   a crash does not.
+3. If `POST /spray/abort` returned **503**, no pump driver was wired to the API —
+   the abort never reached hardware. Use the kill switch and treat the API path as
+   inoperative until re-wired (see `09-field-test-checklist.md` step 4.7).
+4. After landing: disconnect the battery **before** approaching, then flush the
+   system with clean water.
+
+**Never** approach a drone with a running pump to reach the switch by hand.
+
+### E2. Telemetry link lost
+
+1. The FC failsafe (`FS_THR_ENABLE=1`) triggers RTL on RC loss — wait 5 s for it.
+2. The companion `watchdog.py` halts actuation within 2 s of heartbeat loss.
+3. If the aircraft does neither, it is flying its uploaded mission with no
+   supervision: clear the area downrange along the remaining track and prepare
+   for a fence-triggered RTL at the boundary.
+4. Do not power-cycle the ground station — that removes your only telemetry.
+
+### E3. Geofence breach
+
+1. `FENCE_ACTION=1` commands RTL automatically.
+2. If the aircraft continues, switch to **LAND** immediately, regardless of what
+   is beneath it. Ground damage is preferable to leaving controlled airspace
+   limits.
+3. Report to the ICAA within 24 hours — a breach is reportable even without
+   damage.
+
+### E4. Battery critical
+
+1. `BATT_FS_CRT_ACT=1` lands the aircraft where it is.
+2. Do not attempt to bring it home on a critical battery. A 12S pack that sags
+   under hover load will not survive a 500 m transit.
+3. If the companion commanded RTL but not LAND after the threshold was crossed,
+   record it: this was a defect in `battery_monitor.py` fixed in Phase 9, and a
+   recurrence means the fix regressed (checklist step 4.13).
+
+### E5. Blocked nozzle / pump running dry
+
+`flow_monitor.py` raises `PumpBlocked` and calls `emergency_stop()` after
+`no_flow_timeout_s` with the pump commanded on and no flow.
+
+1. Confirm the pump stopped. If not, see E1.
+2. Land normally, then clear the nozzle on the ground with water.
+3. Running a diaphragm pump dry damages it — log the duration for maintenance.
+
+### E6. Loss of AGL (rangefinder failure)
+
+The 5 m spray interlock depends on AGL. Without it:
+
+1. Spray is no longer safely gated — **abort the spray run**.
+2. Return and land. Do not continue on barometric altitude: the barometer is
+   MSL-referenced and will read metres high over a crop canopy.
+
+### E7. Uncommanded motion / fly-away
+
+1. Switch to **LAND**, then kill throttle if the aircraft does not respond.
+2. Alert anyone downrange by voice, not radio — assume the radio path is the
+   failure.
+3. Note the last known position and heading; the on-board logs
+   (`telemetry/log_recorder.py`, 20 Hz binary) survive a crash and are the
+   primary evidence.
+
+---
+
+## Post-Incident Preservation
+
+Before touching anything:
+
+1. **Photograph** the wreckage in place, including the tank and plumbing.
+2. **Do not** power-cycle the companion computer — the log files are flushed
+   every 1000 records and the tail may be unwritten.
+3. Copy `/app/logs/flight_*.bin` and `flight_*.csv` off the device, plus the FC
+   `.bin` dataflash log.
+4. Record the git SHA of the running software and the loaded parameter file.
+5. Only then begin recovery.
